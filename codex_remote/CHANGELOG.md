@@ -3,6 +3,17 @@
 All notable changes to this add-on are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.7
+
+### Added
+- Node.js and npm (Alpine 3.24 ships 22.x) in the image, so stdio MCP servers distributed
+  through npm (e.g. `npx -y zigbee2mqtt-mcp`) can be launched by Codex. `node`, `npm`, and
+  `npx` are on `PATH` for the `codex` user, and npm's cache is pointed at
+  `/data/home/.npm` (via `NPM_CONFIG_CACHE`) so packages downloaded for MCP servers survive
+  add-on restarts/updates instead of re-downloading from the persistent `/data` volume each
+  boot. A build-time smoke test (`node`/`npm`/`npx --version` as the `codex` user) guards
+  against a broken install slipping into a published image.
+
 ## 1.0.6
 
 ### Changed
