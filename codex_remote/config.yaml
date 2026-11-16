@@ -1,5 +1,5 @@
 name: "Codex Direct Remote"
-version: "1.0.8"
+version: "1.0.9"
 slug: "codex_remote"
 description: "Headless OpenAI Codex Remote Control host for Home Assistant OS"
 url: "https://github.com/vladtsit/haos-codex-direct-remote"
@@ -28,6 +28,8 @@ backup_exclude:
   - "home/.codex/packages/standalone/releases/**"
   - "home/.cache/**"
   - "home/.npm/**"
+  # Downloaded extension installers only; installed extensions and settings stay backed up.
+  - "home/.vscode-server/data/CachedExtensionVSIXs/**"
 # read-only access to HA's own /config (mounted at /homeassistant, 0700 root:root - read via sudo,
 # see the codex sudoers rule in Dockerfile); installing/updating to a version that declares this
 # is how HA add-ons grant this kind of capability (there is no separate runtime on/off toggle) -
