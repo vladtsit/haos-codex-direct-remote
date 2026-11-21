@@ -61,7 +61,7 @@ idle_forever() {
   while true; do sleep 3600; done
 }
 
-DEFAULT_CODEX_VERSION="0.151.0"
+DEFAULT_CODEX_VERSION="0.171.0"
 STANDALONE_CODEX="${HOME_DIR}/.codex/packages/standalone/current/codex"
 SSH_HOST_KEY_DIR="${HOME_DIR}/.ssh_host_keys"
 SSH_AUTHORIZED_KEYS_FILE="${HOME_DIR}/.ssh/authorized_keys"

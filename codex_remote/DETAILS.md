@@ -62,22 +62,22 @@ The Home Assistant environment must NOT reuse or copy the `.codex` directory fro
 The app currently pins:
 
 ```text
-codex-cli 0.151.0
+codex-cli 0.171.0
 ```
 
-This version was selected because it matches the known-working Linux VPS environment.
+This version was selected as the latest stable Codex CLI release when app version 1.0.10
+was prepared.
 
 Codex is installed exclusively through OpenAI's standalone installer, run at container startup (not via npm in the Dockerfile), because `codex remote-control` refuses to run against any other install method. The pin's default lives in `run.sh`:
 
 ```bash
-DEFAULT_CODEX_VERSION="0.151.0"
+DEFAULT_CODEX_VERSION="0.171.0"
 ```
 
 It can be overridden per-install via the `codex_version` config option (see [README.md](../README.md)) without editing this file. On startup, the add-on compares the installed binary's version against the pin and reinstalls automatically on a mismatch.
 
-Do not upgrade Codex until the second Remote environment is confirmed working.
-
-Once the environment is stable, the pinned version can be updated deliberately via `codex_version`.
+Future upgrades should remain deliberate: update the built-in pin (or set `codex_version`),
+restart the app, and verify Remote Control before rolling the release out broadly.
 
 ---
 
@@ -966,13 +966,13 @@ Do not automatically follow latest while initially validating the setup.
 Current pin, in `run.sh`:
 
 ```bash
-CODEX_PINNED_VERSION="0.151.0"
+DEFAULT_CODEX_VERSION="0.171.0"
 ```
 
 To upgrade later:
 
 ```bash
-CODEX_PINNED_VERSION="NEW_VERSION"
+DEFAULT_CODEX_VERSION="NEW_VERSION"
 ```
 
 Then increment the app version.
@@ -1021,7 +1021,7 @@ Leaving `git_repo` empty after initial project setup keeps Git operations separa
                    Ubuntu VPS        HAOS
                          │            │
                     Codex CLI    Codex Direct
-                      0.151.0      Remote app
+                      0.171.0      Remote app
                          │            │
                          ▼            ▼
                      Project 1     Project 2
@@ -1045,7 +1045,7 @@ Before considering the installation complete, verify:
 
 ```text
 [ ] App installs successfully
-[ ] codex --version reports 0.151.0
+[ ] codex --version reports 0.171.0
 [ ] device login succeeds
 [ ] /data/home/.codex persists across restart
 [ ] remote-control start succeeds

@@ -3,6 +3,13 @@
 All notable changes to this add-on are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.10
+
+### Changed
+- Updated the default pinned Codex CLI release from 0.151.0 to 0.171.0, the latest stable
+  release. Existing installations that do not set `codex_version` will detect the mismatch
+  and reinstall the standalone runtime automatically on the next start.
+
 ## 1.0.7
 
 ### Added
