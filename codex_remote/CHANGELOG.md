@@ -3,6 +3,12 @@
 All notable changes to this add-on are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.11
+
+### Added
+- An optional s6-supervised minute timer for a persistent user scheduler.
+  It starts with the app in run or pair mode and executes jobs as `codex`.
+
 ## 1.0.10
 
 ### Changed

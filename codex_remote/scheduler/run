@@ -1,0 +1,14 @@
+#!/usr/bin/with-contenv bashio
+set -euo pipefail
+
+case "$(bashio::config 'mode')" in
+  run|pair) ;;
+  *) exec /usr/bin/s6-pause ;;
+esac
+if [[ ! -x /data/home/.config/codex-scheduler/minute-tick ]]; then
+  exec /usr/bin/s6-pause
+fi
+
+bashio::log.info "Starting the Codex scheduler minute timer."
+exec /usr/bin/env -i PATH=/usr/local/bin:/usr/bin:/bin \
+  /usr/sbin/crond -f -d 9 -c /etc/codex-crontabs

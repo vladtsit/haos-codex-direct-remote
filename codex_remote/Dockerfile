@@ -33,5 +33,12 @@ RUN su-exec codex node --version \
 COPY run.sh /run.sh
 RUN chmod 0755 /run.sh
 
+# BusyBox selects the job user from the crontab filename. Keep the spool in
+# the image so only the unprivileged minute-tick command lives on the volume.
+COPY scheduler/codex /etc/codex-crontabs/codex
+COPY scheduler/run /etc/services.d/codex-scheduler/run
+RUN chmod 0600 /etc/codex-crontabs/codex \
+    && chmod 0755 /etc/services.d/codex-scheduler/run
+
 LABEL io.hass.version="${BUILD_VERSION}" io.hass.type="app" io.hass.arch="${BUILD_ARCH}"
 CMD ["/run.sh"]

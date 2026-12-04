@@ -1,0 +1,1 @@
+* * * * * test ! -x /data/home/.config/codex-scheduler/minute-tick || exec /data/home/.config/codex-scheduler/minute-tick
