@@ -99,7 +99,7 @@ ensure_standalone_codex() {
 
 wait_for_codex_install() {
   local delay=15
-  until ensure_standalone_codex; do
+  until ensure_standalone_codex && sync_managed_codex; do
     bashio::log.warning "Retrying the Codex install in ${delay}s."
     sleep "${delay}"
     if (( delay < 60 )); then
@@ -107,6 +107,28 @@ wait_for_codex_install() {
     fi
   done
   ln -sf "${STANDALONE_CODEX}" /usr/local/bin/codex
+}
+
+sync_managed_codex() {
+  case "${MODE}" in
+    pair|run) ;;
+    *) return 0 ;;
+  esac
+
+  # A daemon installed in a dedicated package can keep using its own selected
+  # version across container upgrades independently of the standalone CLI.
+  local selection="${HOME_DIR}/.codex/packages/app-server-daemon/current"
+  [[ -e "${selection}" || -L "${selection}" ]] || return 0
+
+  local managed_version
+  managed_version="$(run_as_codex timeout 10 "${selection}/bin/codex" --version 2>/dev/null)" || managed_version=""
+  [[ "${managed_version##* }" == "${CODEX_PINNED_VERSION}" ]] && return 0
+
+  bashio::log.info "Selecting Codex ${CODEX_PINNED_VERSION} for the managed app-server."
+  if ! run_as_codex timeout 120 "${STANDALONE_CODEX}" app-server daemon update --from-cli --yes; then
+    bashio::log.warning "Managed app-server package update failed."
+    return 1
+  fi
 }
 
 watch_remote_control() {
