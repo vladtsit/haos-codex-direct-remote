@@ -12,6 +12,7 @@ container=""
 stop_container() {
   if [[ -n "${container}" ]]; then
     docker stop "${container}" >/dev/null
+    docker rm "${container}" >/dev/null
     container=""
   fi
 }
@@ -32,7 +33,7 @@ start_container() {
   if [[ -n "${TEST_CA_BUNDLE:-}" ]]; then
     ca_mount=(--mount "type=bind,src=${TEST_CA_BUNDLE},dst=/etc/ssl/certs/ca-certificates.crt,readonly")
   fi
-  container="$(docker run --rm -d \
+  container="$(docker run -d \
     --mount "type=bind,src=${fixtures},dst=/tests,readonly" \
     --mount "type=volume,src=${volume},dst=/data" \
     -e SUPERVISOR_API=http://127.0.0.1:39144 -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
@@ -55,6 +56,23 @@ wait_for_version() {
 
 start_container
 wait_for_version "${expected}"
+docker exec -i -u codex "${container}" bash -es <<'SH'
+socket=/tmp/haos-test-control.sock
+codex app-server --listen "unix://${socket}" </dev/null >/tmp/test-app-server.log 2>&1 &
+server_pid=$!
+trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+for ((attempt=0; attempt<20; attempt++)); do
+  if [[ -S "${socket}" ]]; then
+    status="$(node /remote-status.cjs "${socket}")"
+    printf 'Real app-server status: %s\n' "${status}"
+    exit 0
+  fi
+  sleep 0.5
+done
+cat /tmp/test-app-server.log >&2
+exit 1
+SH
+
 [[ "$(docker exec "${container}" ssh -i /run/test-key -p 2222 -o BatchMode=yes \
   -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=/run/test-known-hosts \
   codex@127.0.0.1 id -un)" == "codex" ]]
