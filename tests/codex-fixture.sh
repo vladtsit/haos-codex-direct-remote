@@ -5,7 +5,8 @@ test "$(id -un)" = codex
 
 case "$*" in
   --version)
-    printf 'codex-cli %s\n' "$(cat "$CODEX_HOME/version")"
+    version="$(cat "${CODEX_HOME:-/data/home/.codex}/version")"
+    printf 'codex-cli %s\n' "$version"
     ;;
   'remote-control start --json')
     socket="$CODEX_HOME/app-server-control/app-server-control.sock"

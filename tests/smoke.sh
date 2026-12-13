@@ -7,7 +7,14 @@ container="$(docker run --rm -d --network none \
   --mount "type=bind,src=${fixtures},dst=/tests,readonly" \
   -e SUPERVISOR_API=http://127.0.0.1:39144 -e NO_PROXY=127.0.0.1 -e no_proxy=127.0.0.1 \
   --entrypoint /bin/bash "${image}" /tests/start-fixture.sh)"
-trap 'docker logs "$container"; docker stop "$container" >/dev/null' EXIT
+cleanup() {
+  local result=$?
+  if (( result != 0 )); then
+    docker logs "${container}" >&2 || true
+  fi
+  docker stop "${container}" >/dev/null
+}
+trap cleanup EXIT
 
 wait_for_log() {
   for ((attempt=0; attempt<45; attempt++)); do
@@ -33,5 +40,5 @@ wait_for_log 'Codex Direct Remote is online.'
 wait_for_log '"manualPairingCode":"test-code"'
 
 # The fixture binary rejects every invocation outside the codex user.
-docker exec -u codex "${container}" /usr/local/bin/codex --version
+[[ "$(docker exec -u codex "${container}" /usr/local/bin/codex --version)" == "codex-cli 9.8.7" ]]
 echo 'Startup recovery and pairing passed.'
