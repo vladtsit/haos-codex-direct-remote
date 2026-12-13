@@ -6,7 +6,7 @@ ARG BUILD_ARCH
 
 # nodejs/npm (Alpine 3.24 ships Node.js 22+) so stdio MCP servers distributed via npm
 # (e.g. `npx -y zigbee2mqtt-mcp`) can run; npx ships as part of the npm package.
-RUN apk add --no-cache bash ca-certificates curl git jq ripgrep fd procps su-exec openssh gcompat sudo rsync nodejs npm
+RUN apk add --no-cache bash ca-certificates curl git jq ripgrep fd procps su-exec openssh gcompat sudo rsync nodejs npm websocat
 # adduser -D leaves the shadow password "!"-locked, which sshd's platform_locked_account()
 # check rejects for ALL auth methods (including pubkey), not just password; delete the
 # password hash instead so the account is unlocked while password login stays disabled
@@ -31,6 +31,7 @@ RUN su-exec codex node --version \
     && su-exec codex npx --version
 
 COPY run.sh /run.sh
+COPY --chmod=0644 remote-status.cjs /remote-status.cjs
 RUN chmod 0755 /run.sh
 
 # BusyBox selects the job user from the crontab filename. Keep the spool in
