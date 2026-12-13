@@ -80,7 +80,8 @@ Do these steps in order, changing `mode` and restarting the add-on between each 
 With `mode: run`, no further action is needed on the HAOS side — drive everything from the ChatGPT mobile app's Remote interface. The add-on:
 
 - Persists Codex auth/identity/state in `/data/home/.codex` and your project files in `/data/project` across restarts and updates.
-- Checks every 5 minutes that the Remote Control app-server is still alive, and asks Codex to restart it if not.
+- Retries a failed Codex installation with backoff and checks the app-server's Remote Control connection about once a minute.
+- Logs `Codex Direct Remote is online.` when the app-server confirms a connection.
 - Logs status lines (`Mode: run`, `Codex Direct Remote is online.`, etc.) to the add-on **Log** tab.
 
 ### Working with a project

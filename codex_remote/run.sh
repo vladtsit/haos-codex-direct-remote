@@ -74,32 +74,85 @@ APP_SERVER_CONTROL_DIR="${HOME_DIR}/.codex/app-server-control"
 # pin was bumped), since /data persists across restarts/rebuilds and a stale binary would
 # otherwise never get replaced.
 ensure_standalone_codex() {
-  if [[ -x "${STANDALONE_CODEX}" ]]; then
-    local installed_version
-    installed_version="$("${STANDALONE_CODEX}" --version 2>/dev/null | awk '{print $NF}')"
-    if [[ "${installed_version}" == "${CODEX_PINNED_VERSION}" ]]; then
-      return 0
-    fi
-    bashio::log.info "Installed Codex ${installed_version:-unknown} != pinned ${CODEX_PINNED_VERSION}; reinstalling..."
+  local installed_version
+  installed_version="$(run_as_codex timeout 10 "${STANDALONE_CODEX}" --version 2>/dev/null)" || installed_version=""
+  if [[ "${installed_version##* }" == "${CODEX_PINNED_VERSION}" ]]; then
+    bashio::log.info "Codex version: ${installed_version}"
+    return 0
+  fi
+  if [[ -n "${installed_version}" ]]; then
+    bashio::log.info "Installed ${installed_version} differs from pinned ${CODEX_PINNED_VERSION}."
   fi
   bashio::log.info "Installing Codex standalone runtime (pinned ${CODEX_PINNED_VERSION})..."
-  env HOME="${HOME_DIR}" CODEX_HOME="${HOME_DIR}/.codex" USER="${USER_NAME}" \
-    CODEX_NON_INTERACTIVE=true CODEX_RELEASE="${CODEX_PINNED_VERSION}" \
-    su-exec "${USER_NAME}" sh -c 'curl -fsSL https://chatgpt.com/codex/install.sh | sh' || {
+  if ! run_as_codex timeout 300 env CODEX_NON_INTERACTIVE=true CODEX_RELEASE="${CODEX_PINNED_VERSION}" \
+    bash -o pipefail -c 'curl -fsSL --connect-timeout 15 --max-time 60 https://chatgpt.com/codex/install.sh | sh'; then
     bashio::log.warning "Standalone Codex install failed."
     return 1
-  }
+  fi
+  installed_version="$(run_as_codex timeout 10 "${STANDALONE_CODEX}" --version 2>/dev/null)" || installed_version=""
+  if [[ "${installed_version##* }" != "${CODEX_PINNED_VERSION}" ]]; then
+    bashio::log.warning "Installer did not leave a working Codex ${CODEX_PINNED_VERSION}."
+    return 1
+  fi
+  bashio::log.info "Codex version: ${installed_version}"
 }
 
-# codex remote-control status is preferred (reports the daemon's own view of health); if
-# this Codex version doesn't support that subcommand (or hangs), fall back to a process match.
-remote_control_alive() {
-  local status_json
-  if status_json="$(timeout 10 run_as_codex "${STANDALONE_CODEX}" remote-control status --json 2>/dev/null)"; then
-    echo "${status_json}" | grep -qiE '"status"[[:space:]]*:[[:space:]]*"(connected|running|bootstrapped)"'
-    return $?
-  fi
-  pgrep -f "codex app-server.*--remote-control" >/dev/null 2>&1
+wait_for_codex_install() {
+  local delay=15
+  until ensure_standalone_codex; do
+    bashio::log.warning "Retrying the Codex install in ${delay}s."
+    sleep "${delay}"
+    if (( delay < 60 )); then
+      delay=$((delay * 2))
+    fi
+  done
+  ln -sf "${STANDALONE_CODEX}" /usr/local/bin/codex
+}
+
+watch_remote_control() {
+  local previous_status="" status pairing_requested=false first_check=true
+  while true; do
+    status="stopped"
+    if [[ -S "${APP_SERVER_CONTROL_DIR}/app-server-control.sock" ]]; then
+      status="$(run_as_codex node /remote-status.cjs "${APP_SERVER_CONTROL_DIR}/app-server-control.sock")" ||
+        status="unknown"
+    fi
+
+    if [[ "${status}" != "${previous_status}" ]]; then
+      if [[ "${status}" == "connected" ]]; then
+        bashio::log.info "Codex Direct Remote is online."
+      else
+        bashio::log.info "Remote Control status: ${status}."
+      fi
+      previous_status="${status}"
+    fi
+
+    case "${status}" in
+      stopped|disabled|errored|unknown)
+        if run_as_codex timeout 60 "${STANDALONE_CODEX}" remote-control start --json; then
+          # Check promptly after the first successful start so pairing can proceed.
+          if [[ "${first_check}" == "true" ]]; then
+            first_check=false
+            continue
+          fi
+        else
+          bashio::log.warning "Remote Control start failed; will retry from the watch loop."
+        fi
+        ;;
+      connected)
+        if [[ "${MODE}" == "pair" && "${pairing_requested}" == "false" ]]; then
+          if run_as_codex timeout 30 "${STANDALONE_CODEX}" remote-control pair --json; then
+            pairing_requested=true
+            bashio::log.info "Enter manualPairingCode in Codex Remote, then change mode to 'run'."
+          else
+            bashio::log.warning "Pair request failed; will retry from the watch loop."
+          fi
+        fi
+        ;;
+    esac
+    sleep 60
+    sync_ha_config_mirror
+  done
 }
 
 # Opt-in SSH access (public-key only) for interactive shells / VS Code Remote-SSH; disabled
@@ -167,15 +220,12 @@ else
   CODEX_PINNED_VERSION="${DEFAULT_CODEX_VERSION}"
 fi
 
-ensure_standalone_codex || bashio::log.warning "Continuing without a working Codex install; commands below will fail."
-[[ -x "${STANDALONE_CODEX}" ]] && ln -sf "${STANDALONE_CODEX}" /usr/local/bin/codex
 ensure_ssh_server || true
 sync_ha_config_mirror
 # any prior app-server-control state is guaranteed stale after a fresh container start
 # (its PID tracking refers to a process from a namespace that no longer exists); clearing
 # it avoids "failed to read start time for pid-managed app server" errors from a stale entry
 rm -rf "${APP_SERVER_CONTROL_DIR}"
-bashio::log.info "Codex version: $("${STANDALONE_CODEX}" --version 2>/dev/null || echo unavailable)"
 bashio::log.info "Mode: ${MODE}"
 bashio::log.info "Persistent state: ${HOME_DIR}/.codex"
 bashio::log.info "Project: ${PROJECT_DIR}"
@@ -191,55 +241,32 @@ fi
 
 case "${MODE}" in
   login)
+    wait_for_codex_install
     bashio::log.info "Starting Codex device authentication."
     bashio::log.info "Complete the URL/code shown below, then change mode to 'pair'."
-    run_as_codex "${STANDALONE_CODEX}" login --device-auth || \
-      bashio::log.warning "Login did not complete; change mode to 'login' and restart to retry."
-    bashio::log.info "Login step finished. Change mode to 'pair' and restart."
+    if run_as_codex "${STANDALONE_CODEX}" login --device-auth; then
+      bashio::log.info "Login step finished. Change mode to 'pair' and restart."
+    else
+      bashio::log.warning "Login did not complete; restart in 'login' mode to retry."
+    fi
     idle_forever
     ;;
 
-  pair)
-    bashio::log.info "Starting managed Codex Remote Control daemon..."
-    run_as_codex "${STANDALONE_CODEX}" remote-control start --json || \
-      bashio::log.warning "Remote Control start failed; will retry from the watch loop."
-    bashio::log.info "Requesting a manual pairing code..."
-    run_as_codex "${STANDALONE_CODEX}" remote-control pair --json || \
-      bashio::log.warning "Pair request failed; restart again in pair mode for a fresh code."
-    bashio::log.info "Enter manualPairingCode in the mobile Codex Remote pairing flow."
-    bashio::log.info "After pairing, change mode to 'run'."
-    while true; do
-      sleep 60
-      sync_ha_config_mirror
-      if ! remote_control_alive; then
-        bashio::log.warning "Remote app-server stopped; requesting managed restart."
-        run_as_codex "${STANDALONE_CODEX}" remote-control start --json || true
-      fi
-    done
-    ;;
-
-  run)
-    bashio::log.info "Ensuring managed Remote Control is running..."
-    run_as_codex "${STANDALONE_CODEX}" remote-control start --json || \
-      bashio::log.warning "Remote Control start failed; will retry from the watch loop."
-    bashio::log.info "Codex Direct Remote is online."
-    while true; do
-      sleep 60
-      sync_ha_config_mirror
-      if ! remote_control_alive; then
-        bashio::log.warning "Remote app-server stopped; requesting managed restart."
-        run_as_codex "${STANDALONE_CODEX}" remote-control start --json || true
-      fi
-    done
+  pair|run)
+    wait_for_codex_install
+    watch_remote_control
     ;;
 
   stop)
-    run_as_codex "${STANDALONE_CODEX}" remote-control stop --json || true
+    if [[ -x "${STANDALONE_CODEX}" ]]; then
+      run_as_codex "${STANDALONE_CODEX}" remote-control stop --json || true
+    fi
     bashio::log.info "Stopped. Change mode before starting again."
     idle_forever
     ;;
 
   doctor)
+    wait_for_codex_install
     run_as_codex "${STANDALONE_CODEX}" doctor --json || true
     bashio::log.info "Diagnostics complete. Change mode before starting again."
     idle_forever
