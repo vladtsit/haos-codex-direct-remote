@@ -54,8 +54,25 @@ wait_for_version() {
   return 1
 }
 
+wait_for_daemon_version() {
+  local version="$1"
+  for ((attempt=0; attempt<60; attempt++)); do
+    local output
+    if output="$(docker exec -u codex -e HOME=/data/home "${container}" \
+      codex app-server daemon version 2>/dev/null)" &&
+      jq -e --arg version "${version}" '.appServerVersion == $version' <<<"${output}" >/dev/null; then
+      echo "Managed app-server version: ${version}"
+      return 0
+    fi
+    sleep 1
+  done
+  echo "Timed out waiting for managed app-server ${version}" >&2
+  return 1
+}
+
 start_container
 wait_for_version "${expected}"
+wait_for_daemon_version "${expected}"
 docker exec -i -u codex "${container}" bash -es <<'SH'
 socket=/tmp/haos-test-control.sock
 codex app-server --listen "unix://${socket}" </dev/null >/tmp/test-app-server.log 2>&1 &
@@ -90,9 +107,11 @@ if [[ -n "${previous_version}" ]]; then
   stop_container
   start_container "${previous_version}"
   wait_for_version "${previous_version}"
+  wait_for_daemon_version "${previous_version}"
   stop_container
   start_container
   wait_for_version "${expected}"
+  wait_for_daemon_version "${expected}"
   docker exec -u codex "${container}" test -f /data/home/.codex/test-identity -a -f /data/project/test-project
 fi
 

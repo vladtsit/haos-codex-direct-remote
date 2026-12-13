@@ -6,7 +6,7 @@
 - `stop`: stops managed Remote Control
 - `doctor`: prints `codex doctor --json`
 
-The image installs Codex via OpenAI's standalone installer at container startup (required by `remote-control`), pinned by default to 0.171.0 in `run.sh`, overridable per-install with the `codex_version` option (auto-reinstalls on a version mismatch).
+The image installs Codex via OpenAI's standalone installer at container startup, pinned by default to 0.177.4 in `run.sh`. The `codex_version` option overrides the default and triggers a reinstall when the installed version differs.
 
 Optional SSH (public-key only, disabled unless `ssh_authorized_keys` is set) is available on container port 2222 for interactive shell / VS Code Remote-SSH access. See [README.md](../README.md).
 
