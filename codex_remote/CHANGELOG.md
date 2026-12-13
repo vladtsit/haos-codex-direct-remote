@@ -3,6 +3,13 @@
 All notable changes to this add-on are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## 1.0.12
+
+- Retry standalone Codex installation with backoff and check the installed version as the `codex` user.
+- Report the Remote Control connection state from the app-server's local control socket.
+- Update the Home Assistant base to `3.24-2026.11.1` and the default Codex CLI to `0.177.4`.
+- Add amd64 and aarch64 smoke tests for startup recovery, the standalone installer, SSH and the scheduler.
+
 ## 1.0.11
 
 ### Added

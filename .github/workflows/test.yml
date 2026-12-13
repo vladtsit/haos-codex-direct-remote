@@ -31,4 +31,4 @@ jobs:
       - name: Check startup recovery
         run: bash tests/smoke.sh codex-remote:test
       - name: Check the real Codex installation, SSH and scheduler
-        run: bash tests/runtime.sh codex-remote:test
+        run: bash tests/runtime.sh codex-remote:test 0.171.0
